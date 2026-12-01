@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="" xml:lang="">
+  <head>
+    <title>Survival Analysis</title>
+    <meta charset="utf-8" />
+    <meta name="author" content="Jyotishka Datta" />
+    <meta name="date" content="2026-12-01" />
+    <script src="libs/header-attrs-2.28/header-attrs.js"></script>
+    <link href="libs/remark-css-0.0.1/default.css" rel="stylesheet" />
+    <link href="libs/remark-css-0.0.1/default-fonts.css" rel="stylesheet" />
+    <link rel="stylesheet" href="custom.css" type="text/css" />
+  </head>
+  <body>
+    <textarea id="source">
+class: center, middle, inverse, title-slide
+
+.title[
+# Survival Analysis
+]
+.subtitle[
+## Censoring, Kaplan–Meier, and the Log-Rank Test
+]
+.author[
+### Jyotishka Datta
+]
+.institute[
+### Virginia Tech
+]
+.date[
+### 2026-12-01
+]
+
+---
+
+
+
+
+class: inverse, center, middle
+
+# Part I: Why Survival Analysis?
+
+---
+
+## The Setting
+
+We want to study **time until an event**:
+
+
+- Time until a patient dies (or recovers)
+- Time until a machine fails
+- Time until a customer churns
+- Time until a loan defaults
+
+This type of data is called **survival data** (or *time-to-event* data).
+
+---
+
+## Challenges 
+
+**Why not just use a t-test or Wilcoxon?**
+
+Because we almost never observe everyone's event time. Some subjects:
+
+- Are still alive at the end of the study
+- Were lost to follow-up 
+- Dropped out 
+
+Their exact event time is **unknown** but we know it is *at least* as long as we observed them. 
+
+---
+
+## Censoring
+
+An observation is **censored** when we know the event had not yet occurred at some time `\(c_i\)`, but we don't know when (or if) it will.
+
+&lt;img src="survival_slides_files/figure-html/censoring-diagram-1.png" style="display: block; margin: auto;" /&gt;
+
+- **Filled circle** = event occurred
+- **Open circle** = censored (study ended or subject left)
+
+This is **right censoring**: the most common type.
+
+---
+
+## Importance of Censoring 
+
+An alternative is to **ignore censored subjects**, which is called complete-case analysis, but if we do that, we shall: 
+
+- Ignore information (lose power)
+- Systematically underestimate survival times (the censored subjects tended to survive longer)
+- Get biased results
+
+If we **treat censored times as event times**, we:
+
+- Underestimate survival (assume everyone died when last seen)
+
+Survival analysis handles censoring **correctly** by using all available information.
+
+---
+
+## Key Quantities
+
+Let `\(T \ge 0\)` be a random variable representing the event time.
+
+**Survival function:**
+`$$S(t) = P(T &gt; t)$$`
+The probability of surviving *beyond* time `\(t\)`.
+
+- `\(S(0) = 1\)` (everyone starts alive)
+- `\(S(\infty) = 0\)` (eventually everyone experiences the event)
+- `\(S(t)\)` is non-increasing
+
+--
+
+**Hazard function:**
+`$$h(t) = \lim_{\Delta t \to 0} \frac{P(t \le T &lt; t + \Delta t \mid T \ge t)}{\Delta t}$$`
+The instantaneous risk of the event at time `\(t\)`, *given* survival up to `\(t\)`.
+
+---
+
+class: inverse, center, middle
+
+# Part II: The Kaplan–Meier Estimator
+
+---
+
+## Estimating `\(S(t)\)` from Data
+
+We want a **nonparametric** estimate of `\(S(t)\)` without any distributional assumptions.
+
+The **Kaplan–Meier (KM) estimator** (1958) is the standard approach.
+
+**Key idea:** `\(S(t)\)` can be written as a product of conditional survival probabilities over each observed event time:
+
+`$$\hat{S}(t) = \prod_{t_i \le t} \left(1 - \frac{d_i}{n_i}\right)$$`
+
+where, at each observed event time `\(t_i\)`:
+
+- `\(d_i\)` = number of events at `\(t_i\)`
+- `\(n_i\)` = number at risk just before `\(t_i\)` (those who have not yet had an event and are not yet censored)
+
+---
+
+## A Small Example
+
+Consider `\(n = 10\)` patients. Observed times (+ = censored):
+
+`$$2, \; 3^+, \; 5, \; 5, \; 7^+, \; 8, \; 10^+, \; 11, \; 12^+, \; 15$$`
+
+Event times: `\(t = 2, 5, 5, 8, 11, 15\)`.
+
+| `\(t_i\)` | `\(n_i\)` (at risk) | `\(d_i\)` (events) | `\(1 - d_i/n_i\)` | `\(\hat{S}(t_i)\)` |
+|------:|----------------:|---------------:|---------------:|----------------:|
+| 2     | 10              | 1              | 9/10           | 0.900           |
+| 5     | 8               | 2              | 6/8            | 0.675           |
+| 8     | 5               | 1              | 4/5            | 0.540           |
+| 11    | 3               | 1              | 2/3            | 0.360           |
+| 15    | 1               | 1              | 0/1            | 0.000           |
+
+Note: `\(n_i\)` drops by both events **and** censorings between event times.
+
+---
+
+## KM Curve in R
+
+
+``` r
+# Small example
+times  &lt;- c(2, 3, 5, 5, 7, 8, 10, 11, 12, 15)
+status &lt;- c(1, 0, 1, 1, 0, 1,  0,  1,  0,  1)  # 1=event, 0=censored
+
+km_fit &lt;- survfit(Surv(times, status) ~ 1)
+plot(km_fit, xlab = "Time", ylab = "Survival probability S(t)",
+     conf.int = TRUE, col = "#1a1a1a", lwd = 2,
+     mark.time = TRUE)   # tick marks show censored obs
+```
+
+&lt;img src="survival_slides_files/figure-html/km-example-1.png" style="display: block; margin: auto;" /&gt;
+
+Tick marks on the curve show **censored observations**.
+
+---
+
+## Properties of the KM Estimator
+
+- **Step function**: `\(\hat{S}(t)\)` drops only at observed event times
+- **At censored times**: the curve is flat (no drop)
+- **Distribution-free**: makes no parametric assumption about `\(T\)`
+- **Consistent**: converges to the true `\(S(t)\)` as `\(n \to \infty\)`
+- **Confidence intervals**: typically computed on the log(–log) scale for better coverage
+
+--
+
+**Connection to what we've seen all semester:**
+
+The KM estimator is the **empirical survival function**. 
+
+It is the nonparametric MLE of `\(S(t)\)` in the presence of censoring. 
+
+It generalizes the ECDF exactly as one would hope: when there is no censoring, `\(\hat{S}(t) = 1 - \hat{F}(t)\)`.
+
+---
+
+## Two-Group KM Curves
+
+
+``` r
+# Simulate two groups
+n &lt;- 30
+grp &lt;- rep(c("A","B"), each = n)
+t_A &lt;- rexp(n, rate = 0.15)   # longer survival
+t_B &lt;- rexp(n, rate = 0.30)   # shorter survival
+c_A &lt;- runif(n, 5, 15); c_B &lt;- runif(n, 5, 15)
+times2  &lt;- c(pmin(t_A, c_A), pmin(t_B, c_B))
+status2 &lt;- c(as.integer(t_A &lt; c_A), as.integer(t_B &lt; c_B))
+grp2    &lt;- factor(grp)
+
+km2 &lt;- survfit(Surv(times2, status2) ~ grp2)
+plot(km2, col = c("#1a1a1a","#888888"), lwd = 2, lty = c(1,2),
+     xlab = "Time", ylab = "S(t)")
+legend("topright", legend = c("Group A","Group B"),
+       col = c("#1a1a1a","#888888"), lty = c(1,2), lwd = 2, bty = "n")
+```
+
+
+---
+
+## Two-Group KM Curves
+
+&lt;img src="survival_slides_files/figure-html/km-two-group-fig-1.png" style="display: block; margin: auto;" /&gt;
+
+Group A survives longer. But is the difference **statistically significant**?
+
+---
+
+class: inverse, center, middle
+
+# Part III: The Log-Rank Test
+
+---
+
+## Comparing Two Survival Curves
+
+**Hypotheses:**
+`$$H_0: S_A(t) = S_B(t) \text{ for all } t \quad \text{vs} \quad H_1: S_A(t) \ne S_B(t) \text{ for some } t$$`
+
+We need a test that:
+1. Handles censoring correctly
+2. Makes no parametric assumption
+3. Uses **all** event times, not just summaries
+
+The **log-rank test** (Mantel 1966, Cox 1972) does all three.
+
+---
+
+## The Log-Rank Statistic
+
+At each observed event time `\(t_i\)`, construct a `\(2 \times 2\)` table:
+
+|           | Events | No event | At risk |
+|-----------|-------:|---------:|--------:|
+| Group A   | `\(d_{Ai}\)` | `\(n_{Ai} - d_{Ai}\)` | `\(n_{Ai}\)` |
+| Group B   | `\(d_{Bi}\)` | `\(n_{Bi} - d_{Bi}\)` | `\(n_{Bi}\)` |
+| **Total** | `\(d_i\)`  |          | `\(n_i\)`   |
+
+Under `\(H_0\)`, the expected events in group A at time `\(t_i\)`:
+`$$e_{Ai} = \frac{n_{Ai} \cdot d_i}{n_i}$$`
+
+The log-rank statistic sums the **observed minus expected** across all event times:
+`$$Z = \frac{\sum_i (d_{Ai} - e_{Ai})}{\sqrt{\text{Var}}}  \xrightarrow{d} N(0,1)$$`
+
+or equivalently `\(Z^2 \sim \chi^2_1\)` under `\(H_0\)`.
+
+---
+
+## Why "Log-Rank"?
+
+The name comes from the **score test** in the Cox proportional hazards model, which uses the **log of the partial likelihood** — equivalently, the test compares the ranks of event times across groups.
+
+This connects directly to what we've studied:
+
+&gt; The log-rank test is a **rank-based two-sample test** for censored data: the nonparametric counterpart of the Wilcoxon rank-sum test.
+
+In fact, the **Wilcoxon (Breslow) test** for survival data weights earlier event times more heavily, giving a family of tests differing only in weights `\(w_i\)`:
+
+`$$Z_w = \frac{\sum_i w_i(d_{Ai} - e_{Ai})}{\sqrt{\text{Var}_w}}$$`
+
+The log-rank test uses `\(w_i = 1\)` (equal weight to all event times).
+
+---
+
+## Log-Rank Test in R
+
+
+``` r
+survdiff(Surv(times2, status2) ~ grp2)
+```
+
+```
+## Call:
+## survdiff(formula = Surv(times2, status2) ~ grp2)
+## 
+##         N Observed Expected (O-E)^2/E (O-E)^2/V
+## grp2=A 30       26     30.5     0.660      1.58
+## grp2=B 30       27     22.5     0.894      1.58
+## 
+##  Chisq= 1.6  on 1 degrees of freedom, p= 0.2
+```
+
+---
+
+## Interpreting the Output
+
+
+```
+## Call:
+## survdiff(formula = Surv(times2, status2) ~ grp2)
+## 
+##         N Observed Expected (O-E)^2/E (O-E)^2/V
+## grp2=A 30       26     30.5     0.660      1.58
+## grp2=B 30       27     22.5     0.894      1.58
+## 
+##  Chisq= 1.6  on 1 degrees of freedom, p= 0.2
+```
+
+- **O**: observed events in each group
+- **E**: expected events under `\(H_0\)`
+- **Chisq**: `\(Z^2\)` statistic with 1 d.f.
+- **p-value**: evidence against equal survival curves
+
+If `\(p &lt; 0.05\)`, we reject `\(H_0\)` and conclude the survival distributions differ.
+
+---
+
+## Assumptions of the Log-Rank Test
+
+1. **Independence**: survival times are independent across subjects
+2. **Non-informative censoring**: the reason for censoring is unrelated to the event risk
+3. **Proportional hazards** (for maximum power): the hazard ratio between groups is roughly constant over time
+
+If the survival curves **cross**, the log-rank test loses power. Alternative: the Peto–Peto or weighted log-rank tests.
+
+---
+
+## The `lung` Dataset
+
+Built into R's `survival` package: 228 advanced lung cancer patients, two performance status groups.
+
+
+``` r
+lung$status2 &lt;- lung$status - 1  # recode: 2-&gt;1 (dead), 1-&gt;0 (censored)
+km_lung &lt;- survfit(Surv(time, status2) ~ sex, data = lung)
+plot(km_lung, col = c("#1a1a1a","#888888"), lwd = 2, lty = c(1,2),
+     xlab = "Days", ylab = "Survival probability",
+     main = "Lung cancer: survival by sex")
+legend("topright", legend = c("Male","Female"),
+       col = c("#1a1a1a","#888888"), lty = c(1,2), lwd = 2, bty = "n")
+```
+
+&lt;img src="survival_slides_files/figure-html/lung-km-1.png" style="display: block; margin: auto;" /&gt;
+
+---
+
+## Log-Rank Test on `lung`
+
+
+``` r
+survdiff(Surv(time, status2) ~ sex, data = lung)
+```
+
+```
+## Call:
+## survdiff(formula = Surv(time, status2) ~ sex, data = lung)
+## 
+##         N Observed Expected (O-E)^2/E (O-E)^2/V
+## sex=1 138      112     91.6      4.55      10.3
+## sex=2  90       53     73.4      5.68      10.3
+## 
+##  Chisq= 10.3  on 1 degrees of freedom, p= 0.001
+```
+
+Strong evidence `\(p \approx 0.001\)` that women survive longer than men in this data set.
+
+---
+
+class: inverse, center, middle
+
+# Summary
+
+---
+
+## Outline
+
+**Censoring**
+- Right censoring: event time unknown, only a lower bound
+- Ignoring it biases results; survival analysis handles it correctly
+
+**Kaplan–Meier estimator**
+- Nonparametric estimate of `\(S(t) = P(T &gt; t)\)`
+- Product of conditional survival probabilities over event times
+- Generalizes the ECDF to censored data
+
+**Log-rank test**
+- Nonparametric two-sample test for survival curves
+- Rank-based: sums observed minus expected at each event time
+- `\(\chi^2_1\)` null distribution; assumes non-informative censoring
+
+---
+
+## Connections to This Course
+
+| Survival tool | Analogue in this course |
+|---|---|
+| KM estimator | Empirical CDF `\(\hat{F}_n(t)\)` |
+| Log-rank test | Wilcoxon rank-sum test |
+| Breslow/Peto test | Weighted rank-sum test |
+| Cox model | Rank-based regression |
+
+Survival analysis is **nonparametric statistics** applied to time-to-event data with censoring.
+
+---
+
+## R Packages
+
+```r
+library(survival)   # Surv(), survfit(), survdiff() — base package
+library(survminer)  # ggplot2-based KM curves (optional)
+```
+
+**Key functions:**
+
+| Function | Purpose |
+|---|---|
+| `Surv(time, status)` | Create a survival object |
+| `survfit(Surv(...) ~ group)` | Fit KM curves |
+| `plot(survfit(...))` | Plot KM curves |
+| `survdiff(Surv(...) ~ group)` | Log-rank test |
+
+---
+
+## References
+
+- Kaplan, E. L. &amp; Meier, P. (1958). Nonparametric estimation from incomplete observations. *JASA*, 53, 457–481.
+- Mantel, N. (1966). Evaluation of survival data and two new rank order statistics arising in its consideration. *Cancer Chemotherapy Reports*, 50, 163–170.
+- Klein, J. P. &amp; Moeschberger, M. L. (2003). *Survival Analysis: Techniques for Censored and Truncated Data*. Springer.
+- R `survival` package vignette: `vignette("survival", package="survival")`
+    </textarea>
+<style data-target="print-only">@media screen {.remark-slide-container{display:block;}.remark-slide-scaler{box-shadow:none;}}</style>
+<script src="https://remarkjs.com/downloads/remark-latest.min.js"></script>
+<script>var slideshow = remark.create({
+"highlightStyle": "github",
+"highlightLines": true,
+"countIncrementalSlides": false,
+"ratio": "16:9"
+});
+if (window.HTMLWidgets) slideshow.on('afterShowSlide', function (slide) {
+  window.dispatchEvent(new Event('resize'));
+});
+(function(d) {
+  var s = d.createElement("style"), r = d.querySelector(".remark-slide-scaler");
+  if (!r) return;
+  s.type = "text/css"; s.innerHTML = "@page {size: " + r.style.width + " " + r.style.height +"; }";
+  d.head.appendChild(s);
+})(document);
+
+(function(d) {
+  var el = d.getElementsByClassName("remark-slides-area");
+  if (!el) return;
+  var slide, slides = slideshow.getSlides(), els = el[0].children;
+  for (var i = 1; i < slides.length; i++) {
+    slide = slides[i];
+    if (slide.properties.continued === "true" || slide.properties.count === "false") {
+      els[i - 1].className += ' has-continuation';
+    }
+  }
+  var s = d.createElement("style");
+  s.type = "text/css"; s.innerHTML = "@media print { .has-continuation { display: none; } }";
+  d.head.appendChild(s);
+})(document);
+// delete the temporary CSS (for displaying all slides initially) when the user
+// starts to view slides
+(function() {
+  var deleted = false;
+  slideshow.on('beforeShowSlide', function(slide) {
+    if (deleted) return;
+    var sheets = document.styleSheets, node;
+    for (var i = 0; i < sheets.length; i++) {
+      node = sheets[i].ownerNode;
+      if (node.dataset["target"] !== "print-only") continue;
+      node.parentNode.removeChild(node);
+    }
+    deleted = true;
+  });
+})();
+// add `data-at-shortcutkeys` attribute to <body> to resolve conflicts with JAWS
+// screen reader (see PR #262)
+(function(d) {
+  let res = {};
+  d.querySelectorAll('.remark-help-content table tr').forEach(tr => {
+    const t = tr.querySelector('td:nth-child(2)').innerText;
+    tr.querySelectorAll('td:first-child .key').forEach(key => {
+      const k = key.innerText;
+      if (/^[a-z]$/.test(k)) res[k] = t;  // must be a single letter (key)
+    });
+  });
+  d.body.setAttribute('data-at-shortcutkeys', JSON.stringify(res));
+})(document);
+(function() {
+  "use strict"
+  // Replace <script> tags in slides area to make them executable
+  var scripts = document.querySelectorAll(
+    '.remark-slides-area .remark-slide-container script'
+  );
+  if (!scripts.length) return;
+  for (var i = 0; i < scripts.length; i++) {
+    var s = document.createElement('script');
+    var code = document.createTextNode(scripts[i].textContent);
+    s.appendChild(code);
+    var scriptAttrs = scripts[i].attributes;
+    for (var j = 0; j < scriptAttrs.length; j++) {
+      s.setAttribute(scriptAttrs[j].name, scriptAttrs[j].value);
+    }
+    scripts[i].parentElement.replaceChild(s, scripts[i]);
+  }
+})();
+(function() {
+  var links = document.getElementsByTagName('a');
+  for (var i = 0; i < links.length; i++) {
+    if (/^(https?:)?\/\//.test(links[i].getAttribute('href'))) {
+      links[i].target = '_blank';
+    }
+  }
+})();
+// adds .remark-code-has-line-highlighted class to <pre> parent elements
+// of code chunks containing highlighted lines with class .remark-code-line-highlighted
+(function(d) {
+  const hlines = d.querySelectorAll('.remark-code-line-highlighted');
+  const preParents = [];
+  const findPreParent = function(line, p = 0) {
+    if (p > 1) return null; // traverse up no further than grandparent
+    const el = line.parentElement;
+    return el.tagName === "PRE" ? el : findPreParent(el, ++p);
+  };
+
+  for (let line of hlines) {
+    let pre = findPreParent(line);
+    if (pre && !preParents.includes(pre)) preParents.push(pre);
+  }
+  preParents.forEach(p => p.classList.add("remark-code-has-line-highlighted"));
+})(document);</script>
+
+<script>
+slideshow._releaseMath = function(el) {
+  var i, text, code, codes = el.getElementsByTagName('code');
+  for (i = 0; i < codes.length;) {
+    code = codes[i];
+    if (code.parentNode.tagName !== 'PRE' && code.childElementCount === 0) {
+      text = code.textContent;
+      if (/^\\\((.|\s)+\\\)$/.test(text) || /^\\\[(.|\s)+\\\]$/.test(text) ||
+          /^\$\$(.|\s)+\$\$$/.test(text) ||
+          /^\\begin\{([^}]+)\}(.|\s)+\\end\{[^}]+\}$/.test(text)) {
+        code.outerHTML = code.innerHTML;  // remove <code></code>
+        continue;
+      }
+    }
+    i++;
+  }
+};
+slideshow._releaseMath(document);
+</script>
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+(function () {
+  var script = document.createElement('script');
+  script.type = 'text/javascript';
+  script.src  = 'https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-MML-AM_CHTML';
+  if (location.protocol !== 'file:' && /^https?:/.test(script.src))
+    script.src  = script.src.replace(/^https?:/, '');
+  document.getElementsByTagName('head')[0].appendChild(script);
+})();
+</script>
+  </body>
+</html>

@@ -1,0 +1,441 @@
+---
+title: "Survival Analysis"
+subtitle: "Censoring, Kaplan–Meier, and the Log-Rank Test"
+author: "Jyotishka Datta"
+institute: "Virginia Tech"
+date: "`r Sys.Date()`"
+output:
+  xaringan::moon_reader:
+    css: [default, default-fonts, custom.css]
+    lib_dir: libs
+    nature:
+      highlightStyle: github
+      highlightLines: true
+      countIncrementalSlides: false
+      ratio: "16:9"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo    = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  fig.height = 4,
+  fig.width  = 7,
+  cache   = FALSE
+)
+library(survival)
+library(ggplot2)
+set.seed(42)
+```
+
+class: inverse, center, middle
+
+# Part I: Why Survival Analysis?
+
+---
+
+## The Setting
+
+We want to study **time until an event**:
+
+
+- Time until a patient dies (or recovers)
+- Time until a machine fails
+- Time until a customer churns
+- Time until a loan defaults
+
+This type of data is called **survival data** (or *time-to-event* data).
+
+---
+
+## Challenges 
+
+**Why not just use a t-test or Wilcoxon?**
+
+Because we almost never observe everyone's event time. Some subjects:
+
+- Are still alive at the end of the study
+- Were lost to follow-up 
+- Dropped out 
+
+Their exact event time is **unknown** but we know it is *at least* as long as we observed them. 
+
+---
+
+## Censoring
+
+An observation is **censored** when we know the event had not yet occurred at some time $c_i$, but we don't know when (or if) it will.
+
+```{r censoring-diagram, echo=FALSE, fig.height=3.2, fig.width=8}
+par(mar = c(3, 5, 1, 1))
+ids <- 1:6
+starts <- rep(0, 6)
+ends   <- c(5, 3, 7, 4, 6, 2)
+events <- c(TRUE, FALSE, TRUE, FALSE, TRUE, FALSE)
+
+plot(NULL, xlim = c(0, 8), ylim = c(0.5, 6.5),
+     xlab = "Time", ylab = "", yaxt = "n", bty = "n")
+axis(2, at = 1:6, labels = paste("Subject", 6:1), las = 1, cex.axis = 0.85)
+abline(v = 7, lty = 2, col = "gray50")
+text(7.1, 6.5, "Study\nends", cex = 0.7, col = "gray50", adj = 0)
+for (i in 1:6) {
+  j <- 7 - i  # reverse order for display
+  col_i <- if (events[i]) "#1a1a1a" else "#888888"
+  segments(starts[i], j, ends[i], j, lwd = 2, col = col_i)
+  pch_i <- if (events[i]) 19 else 1
+  points(ends[i], j, pch = pch_i, col = col_i, cex = 1.4)
+}
+legend("topright", legend = c("Event observed", "Censored"),
+       pch = c(19, 1), col = c("#1a1a1a", "#888888"),
+       bty = "n", cex = 0.85)
+```
+
+- **Filled circle** = event occurred
+- **Open circle** = censored (study ended or subject left)
+
+This is **right censoring**: the most common type.
+
+---
+
+## Importance of Censoring 
+
+An alternative is to **ignore censored subjects**, which is called complete-case analysis, but if we do that, we shall: 
+
+- Ignore information (lose power)
+- Systematically underestimate survival times (the censored subjects tended to survive longer)
+- Get biased results
+
+If we **treat censored times as event times**, we:
+
+- Underestimate survival (assume everyone died when last seen)
+
+Survival analysis handles censoring **correctly** by using all available information.
+
+---
+
+## Key Quantities
+
+Let $T \ge 0$ be a random variable representing the event time.
+
+**Survival function:**
+$$S(t) = P(T > t)$$
+The probability of surviving *beyond* time $t$.
+
+- $S(0) = 1$ (everyone starts alive)
+- $S(\infty) = 0$ (eventually everyone experiences the event)
+- $S(t)$ is non-increasing
+
+--
+
+**Hazard function:**
+$$h(t) = \lim_{\Delta t \to 0} \frac{P(t \le T < t + \Delta t \mid T \ge t)}{\Delta t}$$
+The instantaneous risk of the event at time $t$, *given* survival up to $t$.
+
+---
+
+class: inverse, center, middle
+
+# Part II: The Kaplan–Meier Estimator
+
+---
+
+## Estimating $S(t)$ from Data
+
+We want a **nonparametric** estimate of $S(t)$ without any distributional assumptions.
+
+The **Kaplan–Meier (KM) estimator** (1958) is the standard approach.
+
+**Key idea:** $S(t)$ can be written as a product of conditional survival probabilities over each observed event time:
+
+$$\hat{S}(t) = \prod_{t_i \le t} \left(1 - \frac{d_i}{n_i}\right)$$
+
+where, at each observed event time $t_i$:
+
+- $d_i$ = number of events at $t_i$
+- $n_i$ = number at risk just before $t_i$ (those who have not yet had an event and are not yet censored)
+
+---
+
+## A Small Example
+
+Consider $n = 10$ patients. Observed times (+ = censored):
+
+$$2, \; 3^+, \; 5, \; 5, \; 7^+, \; 8, \; 10^+, \; 11, \; 12^+, \; 15$$
+
+Event times: $t = 2, 5, 5, 8, 11, 15$.
+
+| $t_i$ | $n_i$ (at risk) | $d_i$ (events) | $1 - d_i/n_i$ | $\hat{S}(t_i)$ |
+|------:|----------------:|---------------:|---------------:|----------------:|
+| 2     | 10              | 1              | 9/10           | 0.900           |
+| 5     | 8               | 2              | 6/8            | 0.675           |
+| 8     | 5               | 1              | 4/5            | 0.540           |
+| 11    | 3               | 1              | 2/3            | 0.360           |
+| 15    | 1               | 1              | 0/1            | 0.000           |
+
+Note: $n_i$ drops by both events **and** censorings between event times.
+
+---
+
+## KM Curve in R
+
+```{r km-example, fig.height=3.8}
+# Small example
+times  <- c(2, 3, 5, 5, 7, 8, 10, 11, 12, 15)
+status <- c(1, 0, 1, 1, 0, 1,  0,  1,  0,  1)  # 1=event, 0=censored
+
+km_fit <- survfit(Surv(times, status) ~ 1)
+plot(km_fit, xlab = "Time", ylab = "Survival probability S(t)",
+     conf.int = TRUE, col = "#1a1a1a", lwd = 2,
+     mark.time = TRUE)   # tick marks show censored obs
+```
+
+Tick marks on the curve show **censored observations**.
+
+---
+
+## Properties of the KM Estimator
+
+- **Step function**: $\hat{S}(t)$ drops only at observed event times
+- **At censored times**: the curve is flat (no drop)
+- **Distribution-free**: makes no parametric assumption about $T$
+- **Consistent**: converges to the true $S(t)$ as $n \to \infty$
+- **Confidence intervals**: typically computed on the log(–log) scale for better coverage
+
+--
+
+**Connection to what we've seen all semester:**
+
+The KM estimator is the **empirical survival function**. 
+
+It is the nonparametric MLE of $S(t)$ in the presence of censoring. 
+
+It generalizes the ECDF exactly as one would hope: when there is no censoring, $\hat{S}(t) = 1 - \hat{F}(t)$.
+
+---
+
+## Two-Group KM Curves
+
+```{r km-two-group, eval = F}
+# Simulate two groups
+n <- 30
+grp <- rep(c("A","B"), each = n)
+t_A <- rexp(n, rate = 0.15)   # longer survival
+t_B <- rexp(n, rate = 0.30)   # shorter survival
+c_A <- runif(n, 5, 15); c_B <- runif(n, 5, 15)
+times2  <- c(pmin(t_A, c_A), pmin(t_B, c_B))
+status2 <- c(as.integer(t_A < c_A), as.integer(t_B < c_B))
+grp2    <- factor(grp)
+
+km2 <- survfit(Surv(times2, status2) ~ grp2)
+plot(km2, col = c("#1a1a1a","#888888"), lwd = 2, lty = c(1,2),
+     xlab = "Time", ylab = "S(t)")
+legend("topright", legend = c("Group A","Group B"),
+       col = c("#1a1a1a","#888888"), lty = c(1,2), lwd = 2, bty = "n")
+```
+
+
+---
+
+## Two-Group KM Curves
+
+```{r km-two-group-fig, echo = F, fig.asp = 0.8}
+# Simulate two groups
+n <- 30
+grp <- rep(c("A","B"), each = n)
+t_A <- rexp(n, rate = 0.15)   # longer survival
+t_B <- rexp(n, rate = 0.30)   # shorter survival
+c_A <- runif(n, 5, 15); c_B <- runif(n, 5, 15)
+times2  <- c(pmin(t_A, c_A), pmin(t_B, c_B))
+status2 <- c(as.integer(t_A < c_A), as.integer(t_B < c_B))
+grp2    <- factor(grp)
+
+km2 <- survfit(Surv(times2, status2) ~ grp2)
+plot(km2, col = c("#1a1a1a","#888888"), lwd = 2, lty = c(1,2),
+     xlab = "Time", ylab = "S(t)")
+legend("topright", legend = c("Group A","Group B"),
+       col = c("#1a1a1a","#888888"), lty = c(1,2), lwd = 2, bty = "n")
+```
+
+Group A survives longer. But is the difference **statistically significant**?
+
+---
+
+class: inverse, center, middle
+
+# Part III: The Log-Rank Test
+
+---
+
+## Comparing Two Survival Curves
+
+**Hypotheses:**
+$$H_0: S_A(t) = S_B(t) \text{ for all } t \quad \text{vs} \quad H_1: S_A(t) \ne S_B(t) \text{ for some } t$$
+
+We need a test that:
+1. Handles censoring correctly
+2. Makes no parametric assumption
+3. Uses **all** event times, not just summaries
+
+The **log-rank test** (Mantel 1966, Cox 1972) does all three.
+
+---
+
+## The Log-Rank Statistic
+
+At each observed event time $t_i$, construct a $2 \times 2$ table:
+
+|           | Events | No event | At risk |
+|-----------|-------:|---------:|--------:|
+| Group A   | $d_{Ai}$ | $n_{Ai} - d_{Ai}$ | $n_{Ai}$ |
+| Group B   | $d_{Bi}$ | $n_{Bi} - d_{Bi}$ | $n_{Bi}$ |
+| **Total** | $d_i$  |          | $n_i$   |
+
+Under $H_0$, the expected events in group A at time $t_i$:
+$$e_{Ai} = \frac{n_{Ai} \cdot d_i}{n_i}$$
+
+The log-rank statistic sums the **observed minus expected** across all event times:
+$$Z = \frac{\sum_i (d_{Ai} - e_{Ai})}{\sqrt{\text{Var}}}  \xrightarrow{d} N(0,1)$$
+
+or equivalently $Z^2 \sim \chi^2_1$ under $H_0$.
+
+---
+
+## Why "Log-Rank"?
+
+The name comes from the **score test** in the Cox proportional hazards model, which uses the **log of the partial likelihood** — equivalently, the test compares the ranks of event times across groups.
+
+This connects directly to what we've studied:
+
+> The log-rank test is a **rank-based two-sample test** for censored data: the nonparametric counterpart of the Wilcoxon rank-sum test.
+
+In fact, the **Wilcoxon (Breslow) test** for survival data weights earlier event times more heavily, giving a family of tests differing only in weights $w_i$:
+
+$$Z_w = \frac{\sum_i w_i(d_{Ai} - e_{Ai})}{\sqrt{\text{Var}_w}}$$
+
+The log-rank test uses $w_i = 1$ (equal weight to all event times).
+
+---
+
+## Log-Rank Test in R
+
+```{r logrank}
+survdiff(Surv(times2, status2) ~ grp2)
+```
+
+---
+
+## Interpreting the Output
+
+```{r logrank-show, echo=FALSE}
+sd <- survdiff(Surv(times2, status2) ~ grp2)
+print(sd)
+```
+
+- **O**: observed events in each group
+- **E**: expected events under $H_0$
+- **Chisq**: $Z^2$ statistic with 1 d.f.
+- **p-value**: evidence against equal survival curves
+
+If $p < 0.05$, we reject $H_0$ and conclude the survival distributions differ.
+
+---
+
+## Assumptions of the Log-Rank Test
+
+1. **Independence**: survival times are independent across subjects
+2. **Non-informative censoring**: the reason for censoring is unrelated to the event risk
+3. **Proportional hazards** (for maximum power): the hazard ratio between groups is roughly constant over time
+
+If the survival curves **cross**, the log-rank test loses power. Alternative: the Peto–Peto or weighted log-rank tests.
+
+---
+
+## The `lung` Dataset
+
+Built into R's `survival` package: 228 advanced lung cancer patients, two performance status groups.
+
+```{r lung-km, fig.height=3.5}
+lung$status2 <- lung$status - 1  # recode: 2->1 (dead), 1->0 (censored)
+km_lung <- survfit(Surv(time, status2) ~ sex, data = lung)
+plot(km_lung, col = c("#1a1a1a","#888888"), lwd = 2, lty = c(1,2),
+     xlab = "Days", ylab = "Survival probability",
+     main = "Lung cancer: survival by sex")
+legend("topright", legend = c("Male","Female"),
+       col = c("#1a1a1a","#888888"), lty = c(1,2), lwd = 2, bty = "n")
+```
+
+---
+
+## Log-Rank Test on `lung`
+
+```{r lung-logrank}
+survdiff(Surv(time, status2) ~ sex, data = lung)
+```
+
+Strong evidence $p \approx 0.001$ that women survive longer than men in this data set.
+
+---
+
+class: inverse, center, middle
+
+# Summary
+
+---
+
+## Outline
+
+**Censoring**
+- Right censoring: event time unknown, only a lower bound
+- Ignoring it biases results; survival analysis handles it correctly
+
+**Kaplan–Meier estimator**
+- Nonparametric estimate of $S(t) = P(T > t)$
+- Product of conditional survival probabilities over event times
+- Generalizes the ECDF to censored data
+
+**Log-rank test**
+- Nonparametric two-sample test for survival curves
+- Rank-based: sums observed minus expected at each event time
+- $\chi^2_1$ null distribution; assumes non-informative censoring
+
+---
+
+## Connections to This Course
+
+| Survival tool | Analogue in this course |
+|---|---|
+| KM estimator | Empirical CDF $\hat{F}_n(t)$ |
+| Log-rank test | Wilcoxon rank-sum test |
+| Breslow/Peto test | Weighted rank-sum test |
+| Cox model | Rank-based regression |
+
+Survival analysis is **nonparametric statistics** applied to time-to-event data with censoring.
+
+---
+
+## R Packages
+
+```r
+library(survival)   # Surv(), survfit(), survdiff() — base package
+library(survminer)  # ggplot2-based KM curves (optional)
+```
+
+**Key functions:**
+
+| Function | Purpose |
+|---|---|
+| `Surv(time, status)` | Create a survival object |
+| `survfit(Surv(...) ~ group)` | Fit KM curves |
+| `plot(survfit(...))` | Plot KM curves |
+| `survdiff(Surv(...) ~ group)` | Log-rank test |
+
+---
+
+## References
+
+- Kaplan, E. L. & Meier, P. (1958). Nonparametric estimation from incomplete observations. *JASA*, 53, 457–481.
+- Mantel, N. (1966). Evaluation of survival data and two new rank order statistics arising in its consideration. *Cancer Chemotherapy Reports*, 50, 163–170.
+- Klein, J. P. & Moeschberger, M. L. (2003). *Survival Analysis: Techniques for Censored and Truncated Data*. Springer.
+- R `survival` package vignette: `vignette("survival", package="survival")`
