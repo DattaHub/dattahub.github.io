@@ -732,6 +732,9 @@ chisq.test(streissguth, correct = FALSE)
 round(assoc(streissguth), 4)
 ```
 
+
+
+
 # $K \times 2$ tables {background-color="#f4f1ee"}
 
 ## First special case: $K \times 2$ tables
