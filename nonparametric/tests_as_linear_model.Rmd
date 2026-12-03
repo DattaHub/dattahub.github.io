@@ -425,7 +425,14 @@ $$\text{rank}(y_i) = \beta_0 + \beta_1 \mathbf{1}_{B} + \beta_2 \mathbf{1}_{C} +
 
 ```{r kw-lm}
 summary(lm(rank(x_k) ~ grp3))$fstatistic
+
+summary(aov(rank(x_k) ~ grp3))
 ```
+
+
+---
+
+## Kruskal–Wallis using its own routine
 
 ```{r kw-builtin}
 kruskal.test(x_k ~ grp3)

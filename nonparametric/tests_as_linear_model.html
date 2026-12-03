@@ -528,6 +528,21 @@ summary(lm(rank(x_k) ~ grp3))$fstatistic
 ##  0.07106975  2.00000000 42.00000000
 ```
 
+``` r
+summary(aov(rank(x_k) ~ grp3))
+```
+
+```
+##             Df Sum Sq Mean Sq F value Pr(&gt;F)
+## grp3         2     26    12.8   0.071  0.932
+## Residuals   42   7564   180.1
+```
+
+
+---
+
+## Kruskal–Wallis using its own routine
+
 
 ``` r
 kruskal.test(x_k ~ grp3)
