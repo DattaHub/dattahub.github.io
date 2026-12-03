@@ -1,0 +1,517 @@
+---
+title: "Statistical Tests as Linear Models"
+subtitle: "A Unified View of Nonparametric and Parametric Tests"
+author: "Jyotishka Datta"
+institute: "Virginia Tech · STAT 3504"
+date: "`r Sys.Date()`"
+output:
+  xaringan::moon_reader:
+    css: [default, default-fonts, custom.css]
+    lib_dir: libs
+    nature:
+      highlightStyle: github
+      highlightLines: true
+      countIncrementalSlides: false
+      ratio: "16:9"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo    = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  fig.height = 3.8,
+  fig.width  = 7,
+  cache   = FALSE
+)
+
+library(ggplot2)
+library(tidyverse)
+library(patchwork)
+library(broom)
+library(MASS)
+
+set.seed(40)
+
+# Generate normal data with known mean and sd (by scaling)
+rnorm_fixed <- function(N, mu = 0, sd = 1) scale(rnorm(N)) * sd + mu
+
+# Shared theme: minimal axis lines, no labels — used for conceptual plots
+theme_axis <- function(P, jitter = FALSE,
+                       xlim = c(-0.5, 2), ylim = c(-0.5, 2),
+                       legend.position = NULL) {
+  P <- P + theme_bw(14) +
+    geom_segment(x = -1e3, xend = 1e3, y = 0, yend = 0,
+                 lty = 2, color = "#888888", lwd = 0.5) +
+    geom_segment(x = 0, xend = 0, y = -1e3, yend = 1e3,
+                 lty = 2, color = "#888888", lwd = 0.5) +
+    coord_cartesian(xlim = xlim, ylim = ylim) +
+    theme(axis.title   = element_blank(),
+          axis.text    = element_blank(),
+          axis.ticks   = element_blank(),
+          panel.border = element_blank(),
+          panel.grid   = element_blank(),
+          legend.position = legend.position)
+  if (jitter) P + geom_jitter(width = 0.1, size = 2)
+  else        P + geom_point(size = 2)
+}
+
+# Data objects re-used across slides
+y  <- c(rnorm(15), exp(rnorm(15)), runif(20, min = -3, max = 0))
+x  <- rnorm_fixed(50, mu = 0, sd = 1)
+y2 <- rnorm_fixed(50, mu = 0.5, sd = 1.5)
+
+D_t1 <- data.frame(y = rnorm_fixed(20, 0.5, 0.6),
+                   x = runif(20, 0.93, 1.07))
+
+signed_rank <- function(x) sign(x) * rank(abs(x))
+
+D_correlation <- data.frame(
+  mvrnorm(30, mu = c(0.9, 0.9),
+          Sigma = matrix(c(1, 0.8, 1, 0.8), ncol = 2),
+          empirical = TRUE))
+```
+
+class: inverse, center, middle
+
+# Everything Is a Linear Model
+
+**Adapted from:** [lindeloev.github.io/tests-as-linear](https://lindeloev.github.io/tests-as-linear/)
+
+
+---
+
+## The Central Insight
+
+Many classical statistical tests, parametric **and** nonparametric, are special cases of the linear model
+
+$$y_i = \beta_0 + \beta_1 x_i + \epsilon_i$$
+
+A lot of the nonparametric tests operate by **replacing the raw data with ranks** before fitting the same model.
+
+--
+
+**Why does this matter?**
+
+- One framework to understand them all
+- Theory of `lm` (estimates, SEs, sampling distributions) carries over
+- Makes the connection between parametric and nonparametric crystal-clear
+
+
+---
+
+## The Big Picture
+
+```{r big-picture, echo=FALSE, fig.height=3.2, fig.width=9}
+tests <- tibble(
+  Test = c("One-sample t", "Wilcoxon signed-rank",
+           "Two-sample t", "Mann–Whitney / Wilcoxon rank-sum",
+           "Pearson correlation", "Spearman correlation",
+           "One-way ANOVA", "Kruskal–Wallis"),
+  Type = c("Parametric", "Nonparametric",
+           "Parametric", "Nonparametric",
+           "Parametric", "Nonparametric",
+           "Parametric", "Nonparametric"),
+  Model = c("lm(y ~ 1)", "lm(signed_rank(y) ~ 1)",
+            "lm(y ~ group)", "lm(rank(y) ~ group)",
+            "lm(y ~ x)", "lm(rank(y) ~ rank(x))",
+            "lm(y ~ group)", "lm(rank(y) ~ group)")
+)
+knitr::kable(tests, format = "html",
+             col.names = c("Test", "Type", "R model"))
+```
+
+---
+
+class: inverse, center, middle
+
+# Part I: One-Sample Tests
+
+---
+
+## One-Sample t-Test as a Linear Model
+
+**Question:** Is the population mean different from $\mu_0$?
+
+**Linear model:** intercept only, no predictors
+
+$$y_i = \beta_0 + \epsilon_i, \quad \epsilon_i \sim \mathcal{N}(0,\sigma^2)$$
+
+The estimate $\hat\beta_0 = \bar y$, and the t-statistic
+
+$$t = \frac{\hat\beta_0 - \mu_0}{\mathrm{SE}(\hat\beta_0)} = \frac{\bar y - \mu_0}{s/\sqrt{n}}$$
+
+is exactly the one-sample t-test statistic.
+
+In R: `lm(y ~ 1)` and `t.test(y, mu = 0)` give **identical** results.
+
+---
+
+## One-Sample t-Test: Code
+
+```{r onesample-t}
+x_samp <- rnorm(30, mean = 0.3)
+
+mod <- lm(x_samp ~ 1)
+summary(mod)$coefficients   # intercept = sample mean
+```
+
+---
+
+## One-Sample t-Test: Verification
+
+```{r onesample-ttest}
+t.test(x_samp, mu = 0)
+```
+
+The t-statistic and p-value match the `lm` output exactly.
+
+---
+
+## The Signed-Rank Transformation
+
+The **Wilcoxon signed-rank test** relaxes normality (requires symmetry) by replacing observations with their *signed ranks*:
+
+$$\text{signed_rank}(x_i) = \text{sign}(x_i) \times \text{rank}(|x_i|)$$
+
+```{r signed-rank-demo}
+signed_rank <- function(x) sign(x) * rank(abs(x))
+
+# Example
+vals <- c(3.6, 3.4, -5.0, 8.2)
+cbind(raw = vals,
+      rank_abs = rank(abs(vals)),
+      signed_rank = signed_rank(vals))
+```
+
+Large positive values get large positive signed ranks; large negative values get large negative signed ranks.
+
+---
+
+## Observations vs. Signed Ranks
+
+```{r compare-plot, echo=FALSE, fig.width=9, fig.height= 5}
+D_t1_rank <- data.frame(y = signed_rank(D_t1$y))
+
+P_t1 <- ggplot(D_t1, aes(y = y, x = 0)) +
+  stat_summary(fun = mean, geom = "errorbar",
+               aes(ymax = after_stat(y), ymin = after_stat(y), color = "beta_0"), lwd = 2) +
+  scale_color_manual(name = NULL, values = c("#1a1a1a"),
+                     labels = c(bquote(beta[0] ~ "(intercept = mean)"))) +
+  geom_text(aes(label = round(y, 1)), nudge_x = 0.2, size = 3, color = "#888888") +
+  labs(title = "t-test  (raw values)")
+
+P_t1_rank <- ggplot(D_t1_rank, aes(y = y, x = 0)) +
+  stat_summary(fun = mean, geom = "errorbar",
+               aes(ymax = after_stat(y), ymin = after_stat(y), color = "beta_0"), lwd = 2) +
+  scale_color_manual(name = NULL, values = c("#1a1a1a"),
+                     labels = c(bquote(beta[0] ~ "(intercept = mean signed rank)"))) +
+  geom_text(aes(label = y), nudge_x = 0.2, size = 3, color = "#888888") +
+  labs(title = "Wilcoxon  (signed ranks)")
+
+theme_axis(P_t1, ylim = c(-1, 2), legend.position = c(0.6, 0.1)) +
+  theme_axis(P_t1_rank, ylim = NULL, legend.position = c(0.55, 0.1))
+```
+
+Same model structure but the inputs are raw values (observations) versus the signed ranks. The intercept in the right panel is the mean signed rank.
+
+---
+
+## Wilcoxon Signed-Rank as a Linear Model
+
+```{r wilcoxon-lm}
+wilcox.test(y)             # built-in
+```
+
+```{r wilcoxon-lm2}
+summary(lm(signed_rank(y) ~ 1))$coefficients  # linear model on ranks
+```
+
+The p-values are (approximately) the same. Small discrepancies arise because `wilcox.test` uses the exact distribution while `lm` uses the normal approximation.
+
+---
+
+class: inverse, center, middle
+
+# Part II: Two-Sample Tests
+
+---
+
+## Two-Sample t-Test: Dummy Coding
+
+**Question:** Do two independent groups have the same mean?
+
+**Model:**
+$$y_i = \beta_0 + \beta_1 \cdot \mathbf{1}[\text{group}_i = B] + \epsilon_i$$
+
+```{r dummy-diagram, echo=FALSE, fig.height=4}
+N <- 20
+D_t2 <- data.frame(
+  x = rep(c(0, 1), each = N),
+  y = c(rnorm_fixed(N, 0.3, 0.3), rnorm_fixed(N, 1.3, 0.3))
+)
+
+P_t2 <- ggplot(D_t2, aes(x = x, y = y)) +
+  stat_summary(fun = mean, geom = "errorbar",
+               aes(ymax = after_stat(y), ymin = after_stat(y), color = "mean"), lwd = 2) +
+  geom_segment(x = -10, xend = 10, y = 0.3, yend = 0.3, lwd = 2, aes(color = "b0")) +
+  geom_segment(x = 0, xend = 1, y = 0.3, yend = 1.3, lwd = 2, aes(color = "b1")) +
+  scale_color_manual(name = NULL,
+    values = c(b0 = "#888888", b1 = "#1a1a1a", mean = "#555555"),
+    labels = c(b0 = expression(beta[0]*" (group A mean)"),
+               b1 = expression(beta[1]*" (slope = difference)"),
+               mean = expression(beta[0]+beta[1]*" (group B mean)")))
+
+theme_axis(P_t2, jitter = TRUE, xlim = c(-0.3, 2), legend.position = c(0.53, 0.08))
+```
+
+When $\Delta x = 1$, slope $=$ difference in means. Why?
+
+
+---
+## Two-Sample t-Test: Code
+
+
+```{r twosamp-ttest}
+x_a <- rnorm(15, mean = 0);  x_b <- rnorm(15, mean = 0.5)
+grp <- factor(rep(c("A","B"), each = 15))
+t.test(x_a, x_b, var.equal = TRUE)
+```
+
+Note the p-value. 
+
+---
+## Two-Sample t-Test: Code
+
+```{r twosamp-t}
+x_all <- c(x_a, x_b)
+
+summary(lm(x_all ~ grp))$coefficients
+```
+
+Again, note the p-values but the one you should compare is the p-value for the slope. 
+
+---
+
+## Mann–Whitney / Wilcoxon Rank-Sum
+
+Quick recap: Mann--Whitney U test and Wilcoxon rank-sum test are nonparametric analogs for independent samples t-test.
+
+In a rank-sum test, we look at the sum of ranks of one of the two groups in a combined, and sorted sample. 
+
+In a $U$ test, we look at the total number of pairs $(X_i, Y_j)$ where $X_i > Y_j$ or $Y_j > X_i$. 
+
+They are also the same test, i.e., you can show that the $U$ and $W$ statistics differ only by a function of the sample size, and hence, they lead to the same conclusion.
+
+---
+
+## Mann–Whitney / Wilcoxon Rank-Sum
+
+How to interpret or recast the rank-sum test as a linear model? 
+
+First, note that rank-sum test can be thought of as a t-test with ranks, and t-test is itself a linear model. 
+
+Replace $y$ with $\text{rank}(y)$ in the same model:
+
+$$\text{rank}(y_i) = \beta_0 + \beta_1 \cdot \mathbf{1}[\text{group}_i = B] + \epsilon_i$$
+
+---
+## Mann–Whitney / Wilcoxon Rank-Sum
+
+
+```{r mwu-lm}
+summary(lm(rank(x_all) ~ grp))$coefficients
+```
+
+```{r mwu-builtin}
+wilcox.test(x_a, x_b)
+```
+
+Again, the p-values agree closely. 
+
+But again, remember that the large sample approximation or CLT is not "free of cost", if you have a smaller sample size, your best bet is to do the exact test. 
+
+---
+
+class: inverse, center, middle
+
+# Part III: Correlation
+
+---
+
+## Pearson Correlation as Regression
+
+The Pearson correlation between $x$ and $y$ is:
+$$r = \frac{1}{n-1}\sum_{i=1}^n \frac{(x_i - \bar x)}{\hat\sigma_x} \frac{(y_i - \bar y)}{\hat\sigma_y}$$
+
+**Key fact:** testing $H_0: r = 0$ is *identical* to the t-test for $H_0: \beta_1 = 0$ in the regression $y = \beta_0 + \beta_1 x$.
+
+```{r pearson-demo}
+set.seed(42)
+x_c <- rnorm(30);  y_c <- 0.5 * x_c + rnorm(30)
+
+summary(lm(y_c ~ x_c))$coefficients["x_c", ]
+```
+
+```{r pearson-cor}
+cor.test(x_c, y_c)$p.value   # same p-value
+```
+
+---
+
+## Spearman Correlation as Regression on Ranks
+
+**Spearman correlation:** replace $x$ and $y$ with their ranks, then compute Pearson's $r$.
+
+$$r_s = r(\text{rank}(x),\, \text{rank}(y))$$
+
+$r_s = 1$ means $y$ is a **monotonically increasing** function of $x$ (not necessarily linear).
+
+```{r spearman-check}
+cor(rank(x_c), rank(y_c))         # by hand
+cor(x_c, y_c, method = "spearman")  # built-in — same value
+```
+
+---
+
+## Spearman Correlation: lm vs. cor.test
+
+```{r spearman-lm}
+summary(lm(rank(y_c) ~ rank(x_c)))$coefficients["rank(x_c)", ]
+```
+
+```{r spearman-cor}
+cor.test(x_c, y_c, method = "spearman")
+```
+
+The p-values agree. (Small discrepancies: `cor.test` can use exact ranks distribution; `lm` uses normal approximation.)
+
+---
+
+class: inverse, center, middle
+
+# Part IV: Multi-Group Tests
+
+---
+
+## One-Way ANOVA as a Linear Model
+
+**Question:** Do $k \ge 3$ groups have the same mean?
+
+**Model:**
+$$y_i = \beta_0 + \beta_1 \mathbf{1}_{B} + \beta_2 \mathbf{1}_{C} + \cdots + \epsilon_i$$
+
+$H_0: \beta_1 = \beta_2 = \cdots = 0 \iff$ all group means equal.
+
+```{r anova-lm}
+x_k <- rnorm(45)
+grp3 <- factor(rep(c("A","B","C"), each = 15))
+
+summary(lm(x_k ~ grp3))$fstatistic   # F-statistic from lm
+```
+
+```{r anova-aov}
+summary(aov(x_k ~ grp3))             # same F-statistic
+```
+
+---
+
+## Kruskal–Wallis as a Linear Model
+
+**Replace** $y$ with $\text{rank}(y)$ in the ANOVA model:
+
+$$\text{rank}(y_i) = \beta_0 + \beta_1 \mathbf{1}_{B} + \beta_2 \mathbf{1}_{C} + \cdots + \epsilon_i$$
+
+```{r kw-lm}
+summary(lm(rank(x_k) ~ grp3))$fstatistic
+```
+
+```{r kw-builtin}
+kruskal.test(x_k ~ grp3)
+```
+
+The F-statistics won't match exactly (Kruskal-Wallis uses $H = (N-1) \cdot R^2$ where $R^2$ is from the rank regression), but they yield the same conclusion.
+
+---
+
+## Why the Results Aren't Always Identical
+
+The connection is **approximate** because:
+
+1. `kruskal.test` uses a $\chi^2$ approximation to the permutation distribution of $H$
+2. `wilcox.test` can use exact rank distributions
+3. `lm` always uses the normal/F approximation
+
+For moderate to large samples, all approximations are accurate: the p-values will be very close.
+
+The **conceptual** equivalence is exact: both are testing the same null hypothesis about ranks.
+
+---
+
+class: inverse, center, middle
+
+# Summary
+
+---
+
+## The Unified Table
+
+| Parametric test | Nonparametric equivalent | Transformation |
+|---|---|---|
+| One-sample t | Wilcoxon signed-rank | `signed_rank(y)` |
+| Two-sample t | Mann–Whitney (rank-sum) | `rank(y)` |
+| Pearson correlation | Spearman correlation | `rank(x)`, `rank(y)` |
+| One-way ANOVA | Kruskal–Wallis | `rank(y)` |
+| Paired t | Wilcoxon signed-rank on differences | `signed_rank(d)` |
+
+--
+
+**The nonparametric test = the parametric test applied to ranks.**
+
+This is why nonparametric tests:
+- Lose little efficiency when data *are* normal
+- Gain robustness when data are not
+
+---
+
+## When to Use Nonparametric Tests
+
+- Small sample sizes (normality unverifiable)
+- Obvious outliers or heavy tails
+- Skewed distributions
+- Ordinal data where "mean" is not meaningful
+
+The rank transformation **protects** against all of these.
+
+---
+
+## R Cheat Sheet
+
+```r
+signed_rank <- function(x) sign(x) * rank(abs(x))
+
+# One-sample
+lm(y ~ 1)                         # t-test
+lm(signed_rank(y) ~ 1)            # Wilcoxon signed-rank
+
+# Two-sample
+lm(y ~ group)                     # two-sample t-test
+lm(rank(y) ~ group)               # Mann–Whitney / Wilcoxon rank-sum
+
+# Correlation
+lm(y ~ x)                         # Pearson (test for slope = 0)
+lm(rank(y) ~ rank(x))             # Spearman
+
+# Multi-group
+lm(y ~ group)                     # one-way ANOVA
+lm(rank(y) ~ group)               # Kruskal–Wallis
+```
+
+---
+
+## References
+
+- Lindeløv, J. K. (2019). *Common statistical tests are linear models (or: how to teach stats)*. [lindeloev.github.io/tests-as-linear](https://lindeloev.github.io/tests-as-linear/)
+- Conover, W. J. & Iman, R. L. (1981). Rank transformations as a bridge between parametric and nonparametric statistics. *The American Statistician*, 35(3), 124–129.
+- Hollander, M., Wolfe, D. A., & Chicken, E. (2013). *Nonparametric Statistical Methods* (3rd ed.). Wiley.

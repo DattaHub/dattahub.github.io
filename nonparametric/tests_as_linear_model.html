@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="" xml:lang="">
+  <head>
+    <title>Statistical Tests as Linear Models</title>
+    <meta charset="utf-8" />
+    <meta name="author" content="Jyotishka Datta" />
+    <meta name="date" content="2026-12-03" />
+    <script src="libs/header-attrs-2.28/header-attrs.js"></script>
+    <link href="libs/remark-css-0.0.1/default.css" rel="stylesheet" />
+    <link href="libs/remark-css-0.0.1/default-fonts.css" rel="stylesheet" />
+    <link rel="stylesheet" href="custom.css" type="text/css" />
+  </head>
+  <body>
+    <textarea id="source">
+class: center, middle, inverse, title-slide
+
+.title[
+# Statistical Tests as Linear Models
+]
+.subtitle[
+## A Unified View of Nonparametric and Parametric Tests
+]
+.author[
+### Jyotishka Datta
+]
+.institute[
+### Virginia Tech · STAT 3504
+]
+.date[
+### 2026-12-03
+]
+
+---
+
+
+
+
+class: inverse, center, middle
+
+# Everything Is a Linear Model
+
+**Adapted from:** [lindeloev.github.io/tests-as-linear](https://lindeloev.github.io/tests-as-linear/)
+
+
+---
+
+## The Central Insight
+
+Many classical statistical tests, parametric **and** nonparametric, are special cases of the linear model
+
+`$$y_i = \beta_0 + \beta_1 x_i + \epsilon_i$$`
+
+A lot of the nonparametric tests operate by **replacing the raw data with ranks** before fitting the same model.
+
+--
+
+**Why does this matter?**
+
+- One framework to understand them all
+- Theory of `lm` (estimates, SEs, sampling distributions) carries over
+- Makes the connection between parametric and nonparametric crystal-clear
+
+
+---
+
+## The Big Picture
+
+&lt;table&gt;
+ &lt;thead&gt;
+  &lt;tr&gt;
+   &lt;th style="text-align:left;"&gt; Test &lt;/th&gt;
+   &lt;th style="text-align:left;"&gt; Type &lt;/th&gt;
+   &lt;th style="text-align:left;"&gt; R model &lt;/th&gt;
+  &lt;/tr&gt;
+ &lt;/thead&gt;
+&lt;tbody&gt;
+  &lt;tr&gt;
+   &lt;td style="text-align:left;"&gt; One-sample t &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; Parametric &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; lm(y ~ 1) &lt;/td&gt;
+  &lt;/tr&gt;
+  &lt;tr&gt;
+   &lt;td style="text-align:left;"&gt; Wilcoxon signed-rank &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; Nonparametric &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; lm(signed_rank(y) ~ 1) &lt;/td&gt;
+  &lt;/tr&gt;
+  &lt;tr&gt;
+   &lt;td style="text-align:left;"&gt; Two-sample t &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; Parametric &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; lm(y ~ group) &lt;/td&gt;
+  &lt;/tr&gt;
+  &lt;tr&gt;
+   &lt;td style="text-align:left;"&gt; Mann–Whitney / Wilcoxon rank-sum &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; Nonparametric &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; lm(rank(y) ~ group) &lt;/td&gt;
+  &lt;/tr&gt;
+  &lt;tr&gt;
+   &lt;td style="text-align:left;"&gt; Pearson correlation &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; Parametric &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; lm(y ~ x) &lt;/td&gt;
+  &lt;/tr&gt;
+  &lt;tr&gt;
+   &lt;td style="text-align:left;"&gt; Spearman correlation &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; Nonparametric &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; lm(rank(y) ~ rank(x)) &lt;/td&gt;
+  &lt;/tr&gt;
+  &lt;tr&gt;
+   &lt;td style="text-align:left;"&gt; One-way ANOVA &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; Parametric &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; lm(y ~ group) &lt;/td&gt;
+  &lt;/tr&gt;
+  &lt;tr&gt;
+   &lt;td style="text-align:left;"&gt; Kruskal–Wallis &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; Nonparametric &lt;/td&gt;
+   &lt;td style="text-align:left;"&gt; lm(rank(y) ~ group) &lt;/td&gt;
+  &lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+
+---
+
+class: inverse, center, middle
+
+# Part I: One-Sample Tests
+
+---
+
+## One-Sample t-Test as a Linear Model
+
+**Question:** Is the population mean different from `\(\mu_0\)`?
+
+**Linear model:** intercept only, no predictors
+
+`$$y_i = \beta_0 + \epsilon_i, \quad \epsilon_i \sim \mathcal{N}(0,\sigma^2)$$`
+
+The estimate `\(\hat\beta_0 = \bar y\)`, and the t-statistic
+
+`$$t = \frac{\hat\beta_0 - \mu_0}{\mathrm{SE}(\hat\beta_0)} = \frac{\bar y - \mu_0}{s/\sqrt{n}}$$`
+
+is exactly the one-sample t-test statistic.
+
+In R: `lm(y ~ 1)` and `t.test(y, mu = 0)` give **identical** results.
+
+---
+
+## One-Sample t-Test: Code
+
+
+``` r
+x_samp &lt;- rnorm(30, mean = 0.3)
+
+mod &lt;- lm(x_samp ~ 1)
+summary(mod)$coefficients   # intercept = sample mean
+```
+
+```
+##              Estimate Std. Error  t value  Pr(&gt;|t|)
+## (Intercept) 0.2666079  0.1623544 1.642136 0.1113635
+```
+
+---
+
+## One-Sample t-Test: Verification
+
+
+``` r
+t.test(x_samp, mu = 0)
+```
+
+```
+## 
+## 	One Sample t-test
+## 
+## data:  x_samp
+## t = 1.6421, df = 29, p-value = 0.1114
+## alternative hypothesis: true mean is not equal to 0
+## 95 percent confidence interval:
+##  -0.0654441  0.5986599
+## sample estimates:
+## mean of x 
+## 0.2666079
+```
+
+The t-statistic and p-value match the `lm` output exactly.
+
+---
+
+## The Signed-Rank Transformation
+
+The **Wilcoxon signed-rank test** relaxes normality (requires symmetry) by replacing observations with their *signed ranks*:
+
+`$$\text{signed_rank}(x_i) = \text{sign}(x_i) \times \text{rank}(|x_i|)$$`
+
+
+``` r
+signed_rank &lt;- function(x) sign(x) * rank(abs(x))
+
+# Example
+vals &lt;- c(3.6, 3.4, -5.0, 8.2)
+cbind(raw = vals,
+      rank_abs = rank(abs(vals)),
+      signed_rank = signed_rank(vals))
+```
+
+```
+##       raw rank_abs signed_rank
+## [1,]  3.6        2           2
+## [2,]  3.4        1           1
+## [3,] -5.0        3          -3
+## [4,]  8.2        4           4
+```
+
+Large positive values get large positive signed ranks; large negative values get large negative signed ranks.
+
+---
+
+## Observations vs. Signed Ranks
+
+&lt;img src="tests_as_linear_model_files/figure-html/compare-plot-1.png" style="display: block; margin: auto;" /&gt;
+
+Same model structure but the inputs are raw values (observations) versus the signed ranks. The intercept in the right panel is the mean signed rank.
+
+---
+
+## Wilcoxon Signed-Rank as a Linear Model
+
+
+``` r
+wilcox.test(y)             # built-in
+```
+
+```
+## 
+## 	Wilcoxon signed rank test with continuity correction
+## 
+## data:  y
+## V = 508, p-value = 0.213
+## alternative hypothesis: true location is not equal to 0
+```
+
+
+``` r
+summary(lm(signed_rank(y) ~ 1))$coefficients  # linear model on ranks
+```
+
+```
+##             Estimate Std. Error   t value  Pr(&gt;|t|)
+## (Intercept)    -5.18   4.119807 -1.257341 0.2145903
+```
+
+The p-values are (approximately) the same. Small discrepancies arise because `wilcox.test` uses the exact distribution while `lm` uses the normal approximation.
+
+---
+
+class: inverse, center, middle
+
+# Part II: Two-Sample Tests
+
+---
+
+## Two-Sample t-Test: Dummy Coding
+
+**Question:** Do two independent groups have the same mean?
+
+**Model:**
+`$$y_i = \beta_0 + \beta_1 \cdot \mathbf{1}[\text{group}_i = B] + \epsilon_i$$`
+
+&lt;img src="tests_as_linear_model_files/figure-html/dummy-diagram-1.png" style="display: block; margin: auto;" /&gt;
+
+When `\(\Delta x = 1\)`, slope `\(=\)` difference in means. Why?
+
+
+---
+## Two-Sample t-Test: Code
+
+
+
+``` r
+x_a &lt;- rnorm(15, mean = 0);  x_b &lt;- rnorm(15, mean = 0.5)
+grp &lt;- factor(rep(c("A","B"), each = 15))
+t.test(x_a, x_b, var.equal = TRUE)
+```
+
+```
+## 
+## 	Two Sample t-test
+## 
+## data:  x_a and x_b
+## t = -0.47615, df = 28, p-value = 0.6377
+## alternative hypothesis: true difference in means is not equal to 0
+## 95 percent confidence interval:
+##  -0.9555050  0.5950731
+## sample estimates:
+## mean of x mean of y 
+## 0.1495271 0.3297431
+```
+
+Note the p-value. 
+
+---
+## Two-Sample t-Test: Code
+
+
+``` r
+x_all &lt;- c(x_a, x_b)
+
+summary(lm(x_all ~ grp))$coefficients
+```
+
+```
+##              Estimate Std. Error   t value  Pr(&gt;|t|)
+## (Intercept) 0.1495271  0.2676285 0.5587115 0.5807998
+## grpB        0.1802159  0.3784838 0.4761522 0.6376604
+```
+
+Again, note the p-values but the one you should compare is the p-value for the slope. 
+
+---
+
+## Mann–Whitney / Wilcoxon Rank-Sum
+
+Quick recap: Mann--Whitney U test and Wilcoxon rank-sum test are nonparametric analogs for independent samples t-test.
+
+In a rank-sum test, we look at the sum of ranks of one of the two groups in a combined, and sorted sample. 
+
+In a `\(U\)` test, we look at the total number of pairs `\((X_i, Y_j)\)` where `\(X_i &gt; Y_j\)` or `\(Y_j &gt; X_i\)`. 
+
+They are also the same test, i.e., you can show that the `\(U\)` and `\(W\)` statistics differ only by a function of the sample size, and hence, they lead to the same conclusion.
+
+---
+
+## Mann–Whitney / Wilcoxon Rank-Sum
+
+How to interpret or recast the rank-sum test as a linear model? 
+
+First, note that rank-sum test can be thought of as a t-test with ranks, and t-test is itself a linear model. 
+
+Replace `\(y\)` with `\(\text{rank}(y)\)` in the same model:
+
+`$$\text{rank}(y_i) = \beta_0 + \beta_1 \cdot \mathbf{1}[\text{group}_i = B] + \epsilon_i$$`
+
+---
+## Mann–Whitney / Wilcoxon Rank-Sum
+
+
+
+``` r
+summary(lm(rank(x_all) ~ grp))$coefficients
+```
+
+```
+##             Estimate Std. Error   t value     Pr(&gt;|t|)
+## (Intercept)     14.6   2.300725 6.3458271 7.253912e-07
+## grpB             1.8   3.253716 0.5532136 5.845077e-01
+```
+
+
+``` r
+wilcox.test(x_a, x_b)
+```
+
+```
+## 
+## 	Wilcoxon rank sum exact test
+## 
+## data:  x_a and x_b
+## W = 99, p-value = 0.5949
+## alternative hypothesis: true location shift is not equal to 0
+```
+
+Again, the p-values agree closely. 
+
+But again, remember that the large sample approximation or CLT is not "free of cost", if you have a smaller sample size, your best bet is to do the exact test. 
+
+---
+
+class: inverse, center, middle
+
+# Part III: Correlation
+
+---
+
+## Pearson Correlation as Regression
+
+The Pearson correlation between `\(x\)` and `\(y\)` is:
+`$$r = \frac{1}{n-1}\sum_{i=1}^n \frac{(x_i - \bar x)}{\hat\sigma_x} \frac{(y_i - \bar y)}{\hat\sigma_y}$$`
+
+**Key fact:** testing `\(H_0: r = 0\)` is *identical* to the t-test for `\(H_0: \beta_1 = 0\)` in the regression `\(y = \beta_0 + \beta_1 x\)`.
+
+
+``` r
+set.seed(42)
+x_c &lt;- rnorm(30);  y_c &lt;- 0.5 * x_c + rnorm(30)
+
+summary(lm(y_c ~ x_c))$coefficients["x_c", ]
+```
+
+```
+##   Estimate Std. Error    t value   Pr(&gt;|t|) 
+## 0.32930811 0.15479215 2.12742127 0.04232856
+```
+
+
+``` r
+cor.test(x_c, y_c)$p.value   # same p-value
+```
+
+```
+## [1] 0.04232856
+```
+
+---
+
+## Spearman Correlation as Regression on Ranks
+
+**Spearman correlation:** replace `\(x\)` and `\(y\)` with their ranks, then compute Pearson's `\(r\)`.
+
+`$$r_s = r(\text{rank}(x),\, \text{rank}(y))$$`
+
+`\(r_s = 1\)` means `\(y\)` is a **monotonically increasing** function of `\(x\)` (not necessarily linear).
+
+
+``` r
+cor(rank(x_c), rank(y_c))         # by hand
+```
+
+```
+## [1] 0.3802002
+```
+
+``` r
+cor(x_c, y_c, method = "spearman")  # built-in — same value
+```
+
+```
+## [1] 0.3802002
+```
+
+---
+
+## Spearman Correlation: lm vs. cor.test
+
+
+``` r
+summary(lm(rank(y_c) ~ rank(x_c)))$coefficients["rank(x_c)", ]
+```
+
+```
+##   Estimate Std. Error    t value   Pr(&gt;|t|) 
+## 0.38020022 0.17479047 2.17517713 0.03821775
+```
+
+
+``` r
+cor.test(x_c, y_c, method = "spearman")
+```
+
+```
+## 
+## 	Spearman's rank correlation rho
+## 
+## data:  x_c and y_c
+## S = 2786, p-value = 0.03902
+## alternative hypothesis: true rho is not equal to 0
+## sample estimates:
+##       rho 
+## 0.3802002
+```
+
+The p-values agree. (Small discrepancies: `cor.test` can use exact ranks distribution; `lm` uses normal approximation.)
+
+---
+
+class: inverse, center, middle
+
+# Part IV: Multi-Group Tests
+
+---
+
+## One-Way ANOVA as a Linear Model
+
+**Question:** Do `\(k \ge 3\)` groups have the same mean?
+
+**Model:**
+`$$y_i = \beta_0 + \beta_1 \mathbf{1}_{B} + \beta_2 \mathbf{1}_{C} + \cdots + \epsilon_i$$`
+
+`\(H_0: \beta_1 = \beta_2 = \cdots = 0 \iff\)` all group means equal.
+
+
+``` r
+x_k &lt;- rnorm(45)
+grp3 &lt;- factor(rep(c("A","B","C"), each = 15))
+
+summary(lm(x_k ~ grp3))$fstatistic   # F-statistic from lm
+```
+
+```
+##       value       numdf       dendf 
+##  0.06695885  2.00000000 42.00000000
+```
+
+
+``` r
+summary(aov(x_k ~ grp3))             # same F-statistic
+```
+
+```
+##             Df Sum Sq Mean Sq F value Pr(&gt;F)
+## grp3         2   0.11  0.0563   0.067  0.935
+## Residuals   42  35.34  0.8413
+```
+
+---
+
+## Kruskal–Wallis as a Linear Model
+
+**Replace** `\(y\)` with `\(\text{rank}(y)\)` in the ANOVA model:
+
+`$$\text{rank}(y_i) = \beta_0 + \beta_1 \mathbf{1}_{B} + \beta_2 \mathbf{1}_{C} + \cdots + \epsilon_i$$`
+
+
+``` r
+summary(lm(rank(x_k) ~ grp3))$fstatistic
+```
+
+```
+##       value       numdf       dendf 
+##  0.07106975  2.00000000 42.00000000
+```
+
+
+``` r
+kruskal.test(x_k ~ grp3)
+```
+
+```
+## 
+## 	Kruskal-Wallis rank sum test
+## 
+## data:  x_k by grp3
+## Kruskal-Wallis chi-squared = 0.14841, df = 2, p-value = 0.9285
+```
+
+The F-statistics won't match exactly (Kruskal-Wallis uses `\(H = (N-1) \cdot R^2\)` where `\(R^2\)` is from the rank regression), but they yield the same conclusion.
+
+---
+
+## Why the Results Aren't Always Identical
+
+The connection is **approximate** because:
+
+1. `kruskal.test` uses a `\(\chi^2\)` approximation to the permutation distribution of `\(H\)`
+2. `wilcox.test` can use exact rank distributions
+3. `lm` always uses the normal/F approximation
+
+For moderate to large samples, all approximations are accurate: the p-values will be very close.
+
+The **conceptual** equivalence is exact: both are testing the same null hypothesis about ranks.
+
+---
+
+class: inverse, center, middle
+
+# Summary
+
+---
+
+## The Unified Table
+
+| Parametric test | Nonparametric equivalent | Transformation |
+|---|---|---|
+| One-sample t | Wilcoxon signed-rank | `signed_rank(y)` |
+| Two-sample t | Mann–Whitney (rank-sum) | `rank(y)` |
+| Pearson correlation | Spearman correlation | `rank(x)`, `rank(y)` |
+| One-way ANOVA | Kruskal–Wallis | `rank(y)` |
+| Paired t | Wilcoxon signed-rank on differences | `signed_rank(d)` |
+
+--
+
+**The nonparametric test = the parametric test applied to ranks.**
+
+This is why nonparametric tests:
+- Lose little efficiency when data *are* normal
+- Gain robustness when data are not
+
+---
+
+## When to Use Nonparametric Tests
+
+- Small sample sizes (normality unverifiable)
+- Obvious outliers or heavy tails
+- Skewed distributions
+- Ordinal data where "mean" is not meaningful
+
+The rank transformation **protects** against all of these.
+
+---
+
+## R Cheat Sheet
+
+```r
+signed_rank &lt;- function(x) sign(x) * rank(abs(x))
+
+# One-sample
+lm(y ~ 1)                         # t-test
+lm(signed_rank(y) ~ 1)            # Wilcoxon signed-rank
+
+# Two-sample
+lm(y ~ group)                     # two-sample t-test
+lm(rank(y) ~ group)               # Mann–Whitney / Wilcoxon rank-sum
+
+# Correlation
+lm(y ~ x)                         # Pearson (test for slope = 0)
+lm(rank(y) ~ rank(x))             # Spearman
+
+# Multi-group
+lm(y ~ group)                     # one-way ANOVA
+lm(rank(y) ~ group)               # Kruskal–Wallis
+```
+
+---
+
+## References
+
+- Lindeløv, J. K. (2019). *Common statistical tests are linear models (or: how to teach stats)*. [lindeloev.github.io/tests-as-linear](https://lindeloev.github.io/tests-as-linear/)
+- Conover, W. J. &amp; Iman, R. L. (1981). Rank transformations as a bridge between parametric and nonparametric statistics. *The American Statistician*, 35(3), 124–129.
+- Hollander, M., Wolfe, D. A., &amp; Chicken, E. (2013). *Nonparametric Statistical Methods* (3rd ed.). Wiley.
+    </textarea>
+<style data-target="print-only">@media screen {.remark-slide-container{display:block;}.remark-slide-scaler{box-shadow:none;}}</style>
+<script src="https://remarkjs.com/downloads/remark-latest.min.js"></script>
+<script>var slideshow = remark.create({
+"highlightStyle": "github",
+"highlightLines": true,
+"countIncrementalSlides": false,
+"ratio": "16:9"
+});
+if (window.HTMLWidgets) slideshow.on('afterShowSlide', function (slide) {
+  window.dispatchEvent(new Event('resize'));
+});
+(function(d) {
+  var s = d.createElement("style"), r = d.querySelector(".remark-slide-scaler");
+  if (!r) return;
+  s.type = "text/css"; s.innerHTML = "@page {size: " + r.style.width + " " + r.style.height +"; }";
+  d.head.appendChild(s);
+})(document);
+
+(function(d) {
+  var el = d.getElementsByClassName("remark-slides-area");
+  if (!el) return;
+  var slide, slides = slideshow.getSlides(), els = el[0].children;
+  for (var i = 1; i < slides.length; i++) {
+    slide = slides[i];
+    if (slide.properties.continued === "true" || slide.properties.count === "false") {
+      els[i - 1].className += ' has-continuation';
+    }
+  }
+  var s = d.createElement("style");
+  s.type = "text/css"; s.innerHTML = "@media print { .has-continuation { display: none; } }";
+  d.head.appendChild(s);
+})(document);
+// delete the temporary CSS (for displaying all slides initially) when the user
+// starts to view slides
+(function() {
+  var deleted = false;
+  slideshow.on('beforeShowSlide', function(slide) {
+    if (deleted) return;
+    var sheets = document.styleSheets, node;
+    for (var i = 0; i < sheets.length; i++) {
+      node = sheets[i].ownerNode;
+      if (node.dataset["target"] !== "print-only") continue;
+      node.parentNode.removeChild(node);
+    }
+    deleted = true;
+  });
+})();
+// add `data-at-shortcutkeys` attribute to <body> to resolve conflicts with JAWS
+// screen reader (see PR #262)
+(function(d) {
+  let res = {};
+  d.querySelectorAll('.remark-help-content table tr').forEach(tr => {
+    const t = tr.querySelector('td:nth-child(2)').innerText;
+    tr.querySelectorAll('td:first-child .key').forEach(key => {
+      const k = key.innerText;
+      if (/^[a-z]$/.test(k)) res[k] = t;  // must be a single letter (key)
+    });
+  });
+  d.body.setAttribute('data-at-shortcutkeys', JSON.stringify(res));
+})(document);
+(function() {
+  "use strict"
+  // Replace <script> tags in slides area to make them executable
+  var scripts = document.querySelectorAll(
+    '.remark-slides-area .remark-slide-container script'
+  );
+  if (!scripts.length) return;
+  for (var i = 0; i < scripts.length; i++) {
+    var s = document.createElement('script');
+    var code = document.createTextNode(scripts[i].textContent);
+    s.appendChild(code);
+    var scriptAttrs = scripts[i].attributes;
+    for (var j = 0; j < scriptAttrs.length; j++) {
+      s.setAttribute(scriptAttrs[j].name, scriptAttrs[j].value);
+    }
+    scripts[i].parentElement.replaceChild(s, scripts[i]);
+  }
+})();
+(function() {
+  var links = document.getElementsByTagName('a');
+  for (var i = 0; i < links.length; i++) {
+    if (/^(https?:)?\/\//.test(links[i].getAttribute('href'))) {
+      links[i].target = '_blank';
+    }
+  }
+})();
+// adds .remark-code-has-line-highlighted class to <pre> parent elements
+// of code chunks containing highlighted lines with class .remark-code-line-highlighted
+(function(d) {
+  const hlines = d.querySelectorAll('.remark-code-line-highlighted');
+  const preParents = [];
+  const findPreParent = function(line, p = 0) {
+    if (p > 1) return null; // traverse up no further than grandparent
+    const el = line.parentElement;
+    return el.tagName === "PRE" ? el : findPreParent(el, ++p);
+  };
+
+  for (let line of hlines) {
+    let pre = findPreParent(line);
+    if (pre && !preParents.includes(pre)) preParents.push(pre);
+  }
+  preParents.forEach(p => p.classList.add("remark-code-has-line-highlighted"));
+})(document);</script>
+
+<script>
+slideshow._releaseMath = function(el) {
+  var i, text, code, codes = el.getElementsByTagName('code');
+  for (i = 0; i < codes.length;) {
+    code = codes[i];
+    if (code.parentNode.tagName !== 'PRE' && code.childElementCount === 0) {
+      text = code.textContent;
+      if (/^\\\((.|\s)+\\\)$/.test(text) || /^\\\[(.|\s)+\\\]$/.test(text) ||
+          /^\$\$(.|\s)+\$\$$/.test(text) ||
+          /^\\begin\{([^}]+)\}(.|\s)+\\end\{[^}]+\}$/.test(text)) {
+        code.outerHTML = code.innerHTML;  // remove <code></code>
+        continue;
+      }
+    }
+    i++;
+  }
+};
+slideshow._releaseMath(document);
+</script>
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+(function () {
+  var script = document.createElement('script');
+  script.type = 'text/javascript';
+  script.src  = 'https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-MML-AM_CHTML';
+  if (location.protocol !== 'file:' && /^https?:/.test(script.src))
+    script.src  = script.src.replace(/^https?:/, '');
+  document.getElementsByTagName('head')[0].appendChild(script);
+})();
+</script>
+  </body>
+</html>
